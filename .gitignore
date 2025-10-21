@@ -1,0 +1,9 @@
+# Build files
+bin/
+obj/
+.vs/
+*.user
+*.db
+.env
+appsettings.*.json
+node_modules/

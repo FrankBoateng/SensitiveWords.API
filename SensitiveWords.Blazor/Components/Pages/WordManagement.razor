@@ -1,0 +1,578 @@
+﻿@page "/words"
+@using SensitiveWords.Shared.Models
+@using SensitiveWords.Shared.Requests
+@using SensitiveWords.Shared.Responses
+@using SensitiveWords.Blazor.Services
+@inject ISensitiveWordsApiService ApiService
+@inject IJSRuntime JSRuntime
+@implements IDisposable
+
+<PageTitle>Word Management</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2>
+                    <i class="fas fa-list me-2"></i>Sensitive Words Management
+                </h2>
+                <button class="btn btn-primary" @onclick="ShowAddModal">
+                    <i class="fas fa-plus me-2"></i>Add New Word
+                </button>
+            </div>
+
+            <!-- Success Message -->
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <i class="fas fa-check-circle me-2"></i>@successMessage
+                    <button type="button" class="btn-close" @onclick="ClearSuccessMessage"></button>
+                </div>
+            }
+
+            <!-- Search Box -->
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="input-group">
+                                <span class="input-group-text">
+                                    <i class="fas fa-search"></i>
+                                </span>
+                                <input @bind="searchTerm"
+                                       @bind:event="oninput"
+                                       class="form-control"
+                                       placeholder="Search words..."
+                                       @onkeyup="HandleSearchKeyUp" />
+                                @if (!string.IsNullOrEmpty(searchTerm))
+                                {
+                                    <button class="btn btn-outline-secondary" @onclick="ClearSearch" title="Clear search">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox"
+                                       checked="@showOnlyActive"
+                                       @onchange="@((e) => ToggleActiveFilter((bool)e.Value))" />
+                                <label class="form-check-label">
+                                    Show only active words
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @if (isLoading)
+            {
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2 text-muted">Loading sensitive words...</p>
+                </div>
+            }
+            else if (errorMessage != null)
+            {
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="fas fa-exclamation-triangle me-2"></i>@errorMessage
+                    <button type="button" class="btn-close" @onclick="ClearError"></button>
+                </div>
+            }
+            else
+            {
+                <div class="card">
+                    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="fas fa-database me-2"></i>Sensitive Words List
+                            <span class="badge bg-primary ms-2">@filteredWords.Count of @allWords.Count words</span>
+                        </h5>
+                        <div>
+                            <button class="btn btn-outline-secondary btn-sm" @onclick="ExportWords" title="Export words">
+                                <i class="fas fa-download me-1"></i>Export
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        @if (!allWords.Any())
+                        {
+                            <div class="text-center py-4">
+                                <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                                <h5>No sensitive words found</h5>
+                                <p class="text-muted">Get started by adding your first sensitive word.</p>
+                                <button class="btn btn-primary" @onclick="ShowAddModal">
+                                    <i class="fas fa-plus me-2"></i>Add Your First Word
+                                </button>
+                            </div>
+                        }
+                        else if (!filteredWords.Any())
+                        {
+                            <div class="text-center py-4">
+                                <i class="fas fa-search fa-3x text-muted mb-3"></i>
+                                <h5>No words found</h5>
+                                <p class="text-muted">No words match your search criteria.</p>
+                                <button class="btn btn-outline-primary" @onclick="ClearSearch">
+                                    <i class="fas fa-times me-2"></i>Clear Search
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-striped table-hover">
+                                    <thead class="table-dark">
+                                        <tr>
+                                        @*     <th>ID</th> *@
+                                            <th>Word/Phrase</th>
+                                            <th>Status</th>
+                                            <th>Date Created</th>
+                                            <th style="width: 180px;">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var word in filteredWords)
+                                        {
+                                            <tr>
+                                               @*  <td><strong>@word.Id</strong></td> *@
+                                                <td>
+                                                    <code class="fs-6">@word.Word</code>
+                                                    @if (word.Word.Contains(" "))
+                                                    {
+                                                        <span class="badge bg-info ms-1" title="Multi-word phrase">Phrase</span>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    @if (word.IsActive)
+                                                    {
+                                                        <span class="badge bg-success">
+                                                            <i class="fas fa-check me-1"></i>Active
+                                                        </span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-secondary">
+                                                            <i class="fas fa-pause me-1"></i>Inactive
+                                                        </span>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    <small class="text-muted">@word.DateCreated.ToString("MMM dd, yyyy HH:mm")</small>
+                                                </td>
+                                                <td>
+                                                    <div class="btn-group" role="group">
+                                                        <button class="btn btn-outline-primary btn-sm"
+                                                                @onclick="() => ShowEditModal(word)"
+                                                                title="Edit word">
+                                                            <i class="fas fa-edit me-1"></i>Edit
+                                                        </button>
+                                                        <button class="btn btn-outline-danger btn-sm"
+                                                                @onclick="() => DeleteWord(word.Id)"
+                                                                title="Delete word">
+                                                            <i class="fas fa-trash me-1"></i>Delete
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Search Summary -->
+                            @if (!string.IsNullOrEmpty(searchTerm) || showOnlyActive)
+                            {
+                                <div class="mt-3 text-center">
+                                    <small class="text-muted">
+                                        Showing @filteredWords.Count words
+                                        @if (!string.IsNullOrEmpty(searchTerm))
+                                        {
+                                            <span>matching "<strong>@searchTerm</strong>"</span>
+                                        }
+                                        @if (showOnlyActive)
+                                        {
+                                            <span>that are <strong>active</strong></span>
+                                        }
+                                        <button class="btn btn-link btn-sm p-0 ms-2" @onclick="ClearFilters">
+                                            <i class="fas fa-times me-1"></i>Clear all filters
+                                        </button>
+                                    </small>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="fas @(isEditing ? "fa-edit" : "fa-plus") me-2"></i>
+                        @(isEditing ? "Edit Sensitive Word" : "Add New Sensitive Word")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Word or Phrase *</label>
+                        <input @bind="currentWord"
+                               @bind:event="oninput"
+                               class="form-control form-control-lg"
+                               placeholder="Enter word or phrase to sanitize"
+                               @onkeydown="HandleKeyDown" />
+                        <div class="form-text">
+                            This word will be automatically detected and sanitized in text.
+                            @if (!string.IsNullOrEmpty(currentWord) && currentWord.Contains(" "))
+                            {
+                                <span class="text-info">
+                                    <i class="fas fa-info-circle me-1"></i>
+                                    Multi-word phrases will be matched as complete expressions.
+                                </span>
+                            }
+                        </div>
+                    </div>
+
+                    @if (isEditing)
+                    {
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" @bind="isActive" />
+                            <label class="form-check-label fw-bold">Active for sanitization</label>
+                            <div class="form-text">
+                                When active, this word will be detected and sanitized.
+                            </div>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(modalError))
+                    {
+                        <div class="alert alert-danger mt-3">
+                            <i class="fas fa-exclamation-triangle me-2"></i>@modalError
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(modalSuccess))
+                    {
+                        <div class="alert alert-success mt-3">
+                            <i class="fas fa-check-circle me-2"></i>@modalSuccess
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">
+                        <i class="fas fa-times me-2"></i>Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary"
+                            @onclick="SaveWord"
+                            disabled="@(string.IsNullOrWhiteSpace(currentWord) || isSaving)">
+                        <i class="fas @(isEditing ? "fa-save" : "fa-plus") me-2"></i>
+                        @(isSaving ? "Saving..." : (isEditing ? "Save Changes" : "Add Word"))
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<SensitiveWordDto> allWords = new();
+    private List<SensitiveWordDto> filteredWords = new();
+    private bool isLoading = true;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool showModal = false;
+    private bool isEditing = false;
+    private bool isSaving = false;
+    private string modalError = string.Empty;
+    private string modalSuccess = string.Empty;
+    private string currentWord = string.Empty;
+    private bool isActive = true;
+    private int editingId;
+
+    // Search functionality
+    private string searchTerm = string.Empty;
+    private bool showOnlyActive = false;
+    private System.Threading.Timer? searchTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWords();
+    }
+
+    private async Task LoadWords()
+    {
+        isLoading = true;
+        errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            allWords = await ApiService.GetWordsAsync();
+            ApplyFilters();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to load words: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleActiveFilter(bool isChecked)
+    {
+        showOnlyActive = isChecked;
+        ApplyFilters();
+        StateHasChanged();
+    }
+
+    private void ApplyFilters()
+    {
+        var query = allWords.AsEnumerable();
+
+        // Apply search filter
+        if (!string.IsNullOrEmpty(searchTerm))
+        {
+            query = query.Where(word =>
+                word.Word.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                word.Id.ToString().Contains(searchTerm));
+        }
+
+        // Apply active filter
+        if (showOnlyActive)
+        {
+            query = query.Where(word => word.IsActive);
+        }
+
+        filteredWords = query.ToList();
+    }
+
+    private void HandleSearchKeyUp(KeyboardEventArgs e)
+    {
+        searchTimer?.Dispose();
+        searchTimer = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(() =>
+            {
+                ApplyFilters();
+                StateHasChanged();
+            });
+        }, null, 300, System.Threading.Timeout.Infinite);
+    }
+
+    private void ClearSearch()
+    {
+        searchTerm = string.Empty;
+        ApplyFilters();
+        StateHasChanged();
+    }
+
+    private void ClearFilters()
+    {
+        searchTerm = string.Empty;
+        showOnlyActive = false;
+        ApplyFilters();
+        StateHasChanged();
+    }
+
+    private async Task ExportWords()
+    {
+        try
+        {
+            var csvContent = "ID,Word,Status,DateCreated\n" +
+                string.Join("\n", allWords.Select(word =>
+                    $"{word.Id},\"{word.Word}\",{(word.IsActive ? "Active" : "Inactive")},{word.DateCreated:yyyy-MM-dd HH:mm}"));
+
+            var fileName = $"sensitive-words-export-{DateTime.Now:yyyyMMdd-HHmmss}.csv";
+            await JSRuntime.InvokeVoidAsync("downloadFile", fileName, csvContent);
+
+            successMessage = "Words exported successfully!";
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to export words: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private void ClearError()
+    {
+        errorMessage = null;
+        StateHasChanged();
+    }
+
+    private void ClearSuccessMessage()
+    {
+        successMessage = null;
+        StateHasChanged();
+    }
+
+    private void ShowAddModal()
+    {
+        currentWord = string.Empty;
+        isEditing = false;
+        isActive = true;
+        modalError = string.Empty;
+        modalSuccess = string.Empty;
+        isSaving = false;
+        showModal = true;
+        StateHasChanged();
+    }
+
+    private void ShowEditModal(SensitiveWordDto word)
+    {
+        currentWord = word.Word;
+        isActive = word.IsActive;
+        isEditing = true;
+        editingId = word.Id;
+        modalError = string.Empty;
+        modalSuccess = string.Empty;
+        showModal = true;
+        StateHasChanged();
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        currentWord = string.Empty;
+        modalError = string.Empty;
+        modalSuccess = string.Empty;
+        isSaving = false; // Ensure this is always reset
+        StateHasChanged();
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(currentWord) && !isSaving)
+        {
+            SaveWord();
+        }
+    }
+
+    private async Task SaveWord()
+    {
+        if (string.IsNullOrWhiteSpace(currentWord) || isSaving)
+            return;
+
+        isSaving = true;
+        modalError = string.Empty;
+        modalSuccess = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            if (isEditing)
+            {
+                var updateRequest = new UpdateRequest
+                    {
+                        Id = editingId,
+                        Word = currentWord.Trim(),
+                        IsActive = isActive
+                    };
+
+                var response = await ApiService.UpdateWordAsync(updateRequest);
+
+                if (response.Success)
+                {
+                    modalSuccess = "Word updated successfully!";
+                    successMessage = "Word updated successfully!";
+                    currentWord = string.Empty;
+                    StateHasChanged();
+
+                    //await Task.Delay(1000);
+                    CloseModal();
+                    await LoadWords();
+                }
+                else
+                {
+                    modalError = response.Message ?? "Failed to update word";
+                }
+            }
+            else
+            {
+                var createRequest = new CreateRequest
+                    {
+                        Word = currentWord.Trim()
+                    };
+
+                var response = await ApiService.CreateWordAsync(createRequest);
+
+                if (response.Success)
+                {
+                    modalSuccess = "Word created successfully!";
+                    successMessage = "Word created successfully!";
+                    currentWord = string.Empty;
+                    isSaving = false;
+                    StateHasChanged();
+
+                    await LoadWords();
+                }
+                else
+                {
+                    modalError = response.Message ?? "Failed to create word";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            modalError = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            if (isEditing || !string.IsNullOrEmpty(modalError))
+            {
+                isSaving = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task DeleteWord(int id)
+    {
+        var wordToDelete = allWords.FirstOrDefault(w => w.Id == id);
+        if (wordToDelete == null) return;
+
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm",
+            $"Are you sure you want to delete the word '{wordToDelete.Word}'?\n\nThis action cannot be undone.");
+
+        if (confirmed)
+        {
+            try
+            {
+                var success = await ApiService.DeleteWordAsync(id);
+                if (success)
+                {
+                    successMessage = "Word deleted successfully!";
+                    await LoadWords();
+                }
+                else
+                {
+                    errorMessage = "Failed to delete word. Please try again.";
+                    StateHasChanged();
+                }
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Failed to delete word: {ex.Message}";
+                StateHasChanged();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        searchTimer?.Dispose();
+    }
+}

@@ -1,0 +1,73 @@
+﻿@page "/"
+@inject NavigationManager Navigation
+
+<PageTitle>Home - Sensitive Words Sanitizer</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="jumbotron bg-light p-5 rounded-3 mb-4">
+                <h1 class="display-4">
+                    <i class="fas fa-shield-alt text-primary me-3"></i>
+                    Sensitive Words Sanitizer
+                </h1>
+                <p class="lead">A microservice for detecting and sanitizing sensitive words from text input</p>
+                <hr class="my-4">
+                <p>This application demonstrates real-time text sanitization using a comprehensive list of sensitive words.</p>
+
+                <div class="mt-4">
+                    <button class="btn btn-primary btn-lg me-3" @onclick="NavigateToWords">
+                        <i class="fas fa-list me-2"></i>Manage Words
+                    </button>
+                    <button class="btn btn-outline-primary btn-lg" @onclick="NavigateToChat">
+                        <i class="fas fa-comments me-2"></i>Try Chat Demo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="fas fa-code fa-3x text-primary mb-3"></i>
+                    <h5 class="card-title">RESTful API</h5>
+                    <p class="card-text">Clean API endpoints for text sanitization and word management</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="fas fa-database fa-3x text-success mb-3"></i>
+                    <h5 class="card-title">CRUD Operations</h5>
+                    <p class="card-text">Full Create, Read, Update, Delete functionality for sensitive words</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="fas fa-comment-slash fa-3x text-warning mb-3"></i>
+                    <h5 class="card-title">Real-time Sanitization</h5>
+                    <p class="card-text">Instant text filtering with detailed match information</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private void NavigateToWords()
+    {
+        Navigation.NavigateTo("/words");
+    }
+
+    private void NavigateToChat()
+    {
+        Navigation.NavigateTo("/chat");
+    }
+}
